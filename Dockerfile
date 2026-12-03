@@ -155,7 +155,7 @@ RUN set -eux; \
 # Everything lives in /opt/python + /usr/local/bin, so it works for any user.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
-    pythons="$(printf '%s' '${PYTHON_VERSIONS}' | tr ',' ' ')"; \
+    pythons="$(printf '%s' "${PYTHON_VERSIONS}" | tr ',' ' ')"; \
     curl -4fsSL --retry 3 https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
     uv --version; \
     mkdir -p "${UV_PYTHON_INSTALL_DIR}"; \
