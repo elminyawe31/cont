@@ -97,6 +97,14 @@ RUN set -eux; \
 # from the PORT env var (see entrypoint.sh).
 # The database keeps the old file name (pufferpanel.db) on purpose: if a volume
 # from the previous v2.7.1 image exists, v3 finds it and migrates it in place.
+#
+# security.disableUnshare: a server that uses the "host" environment is normally
+# started inside a user + mount namespace sandbox (unshare, then bind mounts of
+# /bin, /usr, ...).  Many container platforms reject those bind mounts:
+#   mount: /tmp/unshare-pp-XXXX/bin: wrong fs type, bad option, bad superblock
+# so the sandbox is switched off here and the server command runs directly in
+# its own directory.  Set PUFFER_SECURITY_DISABLEUNSHARE=false to switch the
+# sandbox back on (the env var overrides this file).
 COPY <<'EOF' /etc/pufferpanel/config.json
 {
   "logs": "/var/log/pufferpanel",
@@ -116,6 +124,9 @@ COPY <<'EOF' /etc/pufferpanel/config.json
     "sftp": {
       "host": "0.0.0.0:5657"
     }
+  },
+  "security": {
+    "disableUnshare": true
   },
   "web": {
     "host": "0.0.0.0:8080"
