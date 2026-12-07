@@ -160,28 +160,36 @@ RUN set -eux; \
     chmod +x /usr/local/bin/ttyd /usr/local/bin/cloudflared
 
 # ---------------------------------------------------------------------------
-# Python 3.11 / 3.12 / 3.13 — prebuilt interpreters via uv (no source builds).
-#   python3.11 / python3.12 / python3.13  -> versioned interpreters
-#   python / python3 / pip / pip3         -> PYTHON_DEFAULT (same as "pyenv global")
-# Everything lives in /opt/python + /usr/local/bin, so it works for any user.
+# Python versions via uv. Keep Ubuntu's /usr/bin/python3 untouched.
+# Each pip launcher explicitly uses the corresponding interpreter; uv-managed
+# Python installations do not necessarily come with pip installed.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     pythons="$(printf '%s' "${PYTHON_VERSIONS}" | tr ',' ' ')"; \
+    [ -n "${pythons}" ]; \
+    case " ${pythons} " in *" ${PYTHON_DEFAULT} "*) ;; \
+      *) echo "PYTHON_DEFAULT must be included in PYTHON_VERSIONS" >&2; exit 1 ;; esac; \
+    for v in ${pythons}; do \
+        printf '%s' "$v" | grep -Eq '^3\.[0-9]+$' || { echo "Invalid Python version: $v" >&2; exit 1; }; \
+    done; \
     curl -4fsSL --retry 3 https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
     uv --version; \
     mkdir -p "${UV_PYTHON_INSTALL_DIR}"; \
     uv python install ${pythons}; \
     for v in ${pythons}; do \
-        bin_dir="$(dirname "$(readlink -f "/usr/local/bin/python${v}")")"; \
-        ln -sf "${bin_dir}/pip${v}" "/usr/local/bin/pip${v}"; \
+        test -x "/usr/local/bin/python${v}"; \
+        "/usr/local/bin/python${v}" -m ensurepip --upgrade; \
+        printf '#!/bin/sh\nexec /usr/local/bin/python%s -m pip "$@"\n' "$v" > "/usr/local/bin/pip${v}"; \
+        chmod 0755 "/usr/local/bin/pip${v}"; \
+        "/usr/local/bin/python${v}" --version; \
+        "/usr/local/bin/pip${v}" --version; \
     done; \
     ln -sf "python${PYTHON_DEFAULT}" /usr/local/bin/python; \
     ln -sf "python${PYTHON_DEFAULT}" /usr/local/bin/python3; \
-    ln -sf "pip${PYTHON_DEFAULT}"    /usr/local/bin/pip; \
-    ln -sf "pip${PYTHON_DEFAULT}"    /usr/local/bin/pip3; \
-    for v in ${pythons}; do "python${v}" --version; done; \
-    python --version; \
-    pip --version
+    ln -sf "pip${PYTHON_DEFAULT}" /usr/local/bin/pip; \
+    ln -sf "pip${PYTHON_DEFAULT}" /usr/local/bin/pip3; \
+    /usr/local/bin/python -m pip --version; \
+    /usr/local/bin/pip --version
 
 # ---------------------------------------------------------------------------
 # Entrypoint
