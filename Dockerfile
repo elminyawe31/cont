@@ -178,7 +178,16 @@ RUN set -eux; \
     uv python install ${pythons}; \
     for v in ${pythons}; do \
         test -x "/usr/local/bin/python${v}"; \
-        "/usr/local/bin/python${v}" -m ensurepip --upgrade; \
+        # uv marks managed interpreters as externally managed (PEP 668). \
+        # Temporarily move the marker only while bootstrapping bundled pip; \
+        # restore it even if ensurepip fails, so global installs stay protected. \
+        ( marker="$("/usr/local/bin/python${v}" -c 'import sysconfig; print(sysconfig.get_path("stdlib") + "/EXTERNALLY-MANAGED")')"; \
+          if [ -f "$marker" ]; then \
+            mv "$marker" "$marker.bootstrap"; \
+            trap 'mv "$marker.bootstrap" "$marker"' EXIT; \
+          fi; \
+          "/usr/local/bin/python${v}" -m ensurepip --upgrade \
+        ); \
         printf '#!/bin/sh\nexec /usr/local/bin/python%s -m pip "$@"\n' "$v" > "/usr/local/bin/pip${v}"; \
         chmod 0755 "/usr/local/bin/pip${v}"; \
         "/usr/local/bin/python${v}" --version; \
